@@ -623,8 +623,8 @@ contains
 
       if (vapour_forcing_done) then
         write_behaviour => write_field_generic
-        call dmr_forcing(imr_v)%set_write_behaviour(write_behaviour)
-        call dmr_forcing(imr_v)%write_field('forcing__dmv_force')
+        call dmv_forcing%set_write_behaviour(write_behaviour)
+        call dmv_forcing%write_field('forcing__dmv_force')
       end if
 
     end if
