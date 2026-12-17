@@ -870,6 +870,8 @@ real(kind=r_bl) ::                                                             &
                     ! DSC cloud base height (m)
  cfl_ml,cff_ml,                                                                &
                     ! liquid and frozen mixed layer fractions
+ cloud_var_km, cloud_var_k,                                                    &
+                    ! cloud variable used to find cloud base
  dfsw_top,                                                                     &
                     ! SW radiative flux change assoc with cloud-top
  c_ws,                                                                         &
@@ -2593,7 +2595,7 @@ end if
 !$OMP  pr_neut, w_h, k_cff, virt_factor, z_cbase , zdsc_cbase, dsl_ga,         &
 !$OMP  dqw_ga, cfl_ml, cff_ml, dqw, dsl, dqcl, dqcf, db_disc, cu_depth_fac,    &
 !$OMP  k_rad_lim, z_rad_lim ,dfsw_inv, dflw_inv, dfsw_top, dsldz, cf_for_wb,   &
-!$OMP  grad_t_adj_inv_rdz, grad_q_adj_inv_rdz)
+!$OMP  grad_t_adj_inv_rdz, grad_q_adj_inv_rdz, cloud_var_km, cloud_var_k)
 
 !$OMP do SCHEDULE(STATIC)
 do j = pdims%j_start, pdims%j_end
@@ -2755,7 +2757,7 @@ do j = pdims%j_start, pdims%j_end
   do i = pdims%i_start, pdims%i_end
     k_level(i,j) = ntml(i,j)
     if ( cf_sml(i,j)  >   sc_cftol ) then
-      if ( .not. l_check_ntp1 )  k_level(i,j) = ntml(i,j)-1
+      if ( .not. l_check_ntp1 ) k_level(i,j) = ntml(i,j)-1
       do while ( cf(i,j,max(k_level(i,j),1))  >   sc_cftol                     &
                  .and. k_level(i,j)  >=  2 )
         k_level(i,j) = k_level(i,j) - 1
@@ -2781,9 +2783,10 @@ do j = pdims%j_start, pdims%j_end
 end do
 !$OMP end do NOWAIT
 
-!--------------------------------------------------
-! Find lowest level within ML with max CF
-!--------------------------------------------------
+!-----------------------------------------------------------------------------
+! Subgrid CBH diagnosis.  Find lowest level,k_cbase, within ML with max CF,
+! and also check qc if l_use_sml_dsc_fixes
+!-----------------------------------------------------------------------------
 
 !$OMP do SCHEDULE(STATIC)
 do j = pdims%j_start, pdims%j_end
@@ -2795,7 +2798,18 @@ do j = pdims%j_start, pdims%j_end
         if ( k  ==  1) then
           cloud_base(i,j) = .true.
         else
-          if ( cf(i,j,k-1)  <   cf(i,j,k) ) cloud_base(i,j) = .true.
+          if (l_use_sml_dsc_fixes) then
+            ! Check for qc reducing as well as cf, as SCM tests found BiModal
+            ! can give CF=1 in level ntml+1, greater than CF(ntml), but with
+            ! small qc(ntml+1) so using that level to extrapolate qc to zero
+            ! gives a spuriously high CBH 
+            cloud_var_km = qcl(i,j,k-1) + qcf(i,j,k-1)
+            cloud_var_k  = qcl(i,j,k)   + qcf(i,j,k)
+            if ( cf(i,j,k-1) < cf(i,j,k) .and. cloud_var_km < cloud_var_k )    &
+                                           cloud_base(i,j) = .true.
+          else
+            if ( cf(i,j,k-1) < cf(i,j,k) ) cloud_base(i,j) = .true.
+          end if
         end if
         k_cbase(i,j) = k
       end if
@@ -2894,8 +2908,8 @@ do j = pdims%j_start, pdims%j_end
   do i = pdims%i_start, pdims%i_end
     k_level(i,j) = ntdsc(i,j)
     if ( cf_dsc(i,j)  >   sc_cftol ) then
-        ! assume level NTDSC is cloudy so start from NTDSC-1
-      if ( .not. l_check_ntp1 )  k_level(i,j) = max( 2, ntdsc(i,j) - 1 )
+      ! assume level NTDSC is cloudy so start from NTDSC-1
+      if ( .not. l_check_ntp1 ) k_level(i,j) = max( 2, ntdsc(i,j) - 1 )
       do while ( cf(i,j,k_level(i,j))  >   sc_cftol                            &
                .and. k_level(i,j)  >=  2 )
         k_level(i,j) = k_level(i,j) - 1
@@ -2921,9 +2935,10 @@ do j = pdims%j_start, pdims%j_end
 end do
 !$OMP end do NOWAIT
 
-!--------------------------------------------------
-! Find lowest level within ML with max CF
-!--------------------------------------------------
+!----------------------------------------------------------------------------
+! Subgrid CBH diagnosis.  Find lowest level,k_cbase, within ML with max CF,
+! and also check qc if l_use_sml_dsc_fixes
+!----------------------------------------------------------------------------
 
 !$OMP do SCHEDULE(STATIC)
 do j = pdims%j_start, pdims%j_end
@@ -2935,7 +2950,18 @@ do j = pdims%j_start, pdims%j_end
         if ( k  ==  1) then
           cloud_base(i,j) = .true.
         else
-          if ( cf(i,j,k-1)  <   cf(i,j,k) ) cloud_base(i,j) = .true.
+          if (l_use_sml_dsc_fixes) then
+            ! Check for qc reducing as well as cf, as SCM tests found BiModal
+            ! can give CF=1 in level ntml+1, greater than CF(ntml), but with
+            ! small qc(ntml+1) so using that level to extrapolate qc to zero
+            ! gives a spuriously high CBH 
+            cloud_var_km = qcl(i,j,k-1) + qcf(i,j,k-1)
+            cloud_var_k  = qcl(i,j,k)   + qcf(i,j,k)
+            if ( cf(i,j,k-1) < cf(i,j,k) .and. cloud_var_km < cloud_var_k )    &
+                                           cloud_base(i,j) = .true.
+          else
+            if ( cf(i,j,k-1) < cf(i,j,k) ) cloud_base(i,j) = .true.
+          end if
         end if
         k_cbase(i,j) = k
       end if
@@ -4089,6 +4115,22 @@ do j = pdims%j_start, pdims%j_end
 end do
 !$OMP end do NOWAIT
 
+if (l_use_sml_dsc_fixes) then
+  !-----------------------------------------------------------------------
+  !..Update zh to end of timestep zh_np1, if calculated, to make it
+  !..consistent with ntml, which may have been updated above as the
+  !..inversion rises or falls across levels
+  !-----------------------------------------------------------------------
+!$OMP do SCHEDULE(STATIC)
+  do j = pdims%j_start, pdims%j_end
+    do i = pdims%i_start, pdims%i_end
+      k=ntml(i,j)+1
+      if ( zh_np1(i,j) > zero ) zh(i,j) = zh_np1(i,j)
+    end do
+  end do
+!$OMP end do
+end if  ! l_use_sml_dsc_fixes
+
 !-----------------------------------------------------------------------
 !..Linearly interpolate between the known total (turb+rad+subs+micro)
 !..flux at the surface and the parametrized flux at the inversion
@@ -4343,6 +4385,22 @@ do j = pdims%j_start, pdims%j_end
   end do
 end do
 !$OMP end do NOWAIT
+
+if (l_use_sml_dsc_fixes) then
+  !-----------------------------------------------------------------------
+  !..Update zhsc to end of timestep zhsc_np1, if calculated, to make it
+  !..consistent with ntdsc, which may have been updated above as the
+  !..inversion rises or falls across levels
+  !-----------------------------------------------------------------------
+!$OMP do SCHEDULE(STATIC)
+  do j = pdims%j_start, pdims%j_end
+    do i = pdims%i_start, pdims%i_end
+      k=ntdsc(i,j)+1
+      if ( zhsc_np1(i,j) > zero ) zhsc(i,j) = zhsc_np1(i,j)
+    end do
+  end do
+!$OMP end do
+end if  ! l_use_sml_dsc_fixes
 
 !-----------------------------------------------------------------------
 !..Linearly interpolate between the known total (turb+rad+subs+micro)
