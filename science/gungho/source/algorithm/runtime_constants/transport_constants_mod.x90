@@ -631,6 +631,7 @@ contains
 
     type(field_type),          pointer :: chi(:)
     type(field_type),          pointer :: chi_transport(:)
+    type(local_mesh_type),     pointer :: local_mesh
     type(function_space_type), pointer :: chi_fs
     real(kind=r_def)                   :: chi1_min, chi1_max
     real(kind=r_def)                   :: domain_extents(2, 4)
